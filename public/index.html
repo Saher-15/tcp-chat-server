@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TCP Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f0f0f;
+      color: #e0e0e0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #app { width: 100%; max-width: 700px; height: 100vh; display: flex; flex-direction: column; }
+
+    /* Join screen */
+    #join-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 14px;
+    }
+
+    #join-screen h1 { font-size: 2rem; color: #fff; }
+    #join-screen p { color: #666; font-size: 0.9rem; }
+
+    #join-screen input {
+      width: 280px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #1a1a1a;
+      color: #fff;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    #join-screen input:focus { border-color: #4f8ef7; }
+
+    #join-error { color: #e05555; font-size: 0.85rem; min-height: 18px; }
+
+    #join-screen button {
+      width: 280px;
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      background: #4f8ef7;
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    #join-screen button:hover { background: #3a7de0; }
+
+    /* Chat screen */
+    #chat-screen { display: none; flex-direction: column; height: 100%; }
+
+    #chat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      background: #1a1a1a;
+      border-bottom: 1px solid #222;
+    }
+
+    #chat-header-left { display: flex; align-items: center; gap: 10px; }
+    #chat-header h2 { font-size: 1rem; color: #fff; }
+    #my-name { font-size: 0.8rem; color: #666; }
+    #online-count { font-size: 0.82rem; color: #4f8ef7; }
+
+    #conn-status {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 12px;
+      background: #1e3a1e;
+      color: #4caf50;
+    }
+    #conn-status.disconnected { background: #3a1e1e; color: #e05555; }
+
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    #messages::-webkit-scrollbar { width: 5px; }
+    #messages::-webkit-scrollbar-track { background: transparent; }
+    #messages::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 3px; }
+
+    .msg { max-width: 75%; display: flex; flex-direction: column; gap: 3px; }
+    .msg.self { align-self: flex-end; align-items: flex-end; }
+    .msg.other { align-self: flex-start; }
+    .msg.system { align-self: center; }
+
+    .msg-meta { display: flex; align-items: baseline; gap: 6px; padding: 0 4px; }
+    .msg-name { font-size: 0.73rem; color: #777; }
+    .msg-time { font-size: 0.68rem; color: #444; }
+
+    .msg-bubble {
+      padding: 9px 14px;
+      border-radius: 16px;
+      font-size: 0.93rem;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .msg.self .msg-bubble { background: #4f8ef7; color: #fff; border-bottom-right-radius: 4px; }
+    .msg.other .msg-bubble { background: #222; color: #e0e0e0; border-bottom-left-radius: 4px; }
+    .msg.system .msg-bubble { background: transparent; color: #444; font-size: 0.78rem; font-style: italic; }
+
+    #input-area {
+      display: flex;
+      gap: 10px;
+      padding: 14px 20px;
+      background: #1a1a1a;
+      border-top: 1px solid #222;
+    }
+
+    #msg-input {
+      flex: 1;
+      padding: 11px 16px;
+      border-radius: 24px;
+      border: 1px solid #2a2a2a;
+      background: #222;
+      color: #fff;
+      font-size: 0.93rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    #msg-input:focus { border-color: #4f8ef7; }
+    #msg-input:disabled { opacity: 0.4; }
+
+    #send-btn {
+      padding: 11px 20px;
+      border-radius: 24px;
+      border: none;
+      background: #4f8ef7;
+      color: #fff;
+      font-size: 0.93rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    #send-btn:hover:not(:disabled) { background: #3a7de0; }
+    #send-btn:disabled { background: #2a2a2a; cursor: default; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="join-screen">
+      <h1>TCP Chat</h1>
+      <p>Enter your name to join</p>
+      <input id="name-input" type="text" placeholder="Your name" maxlength="32" autofocus />
+      <div id="join-error"></div>
+      <button id="join-btn">Join Chat</button>
+    </div>
+
+    <div id="chat-screen">
+      <div id="chat-header">
+        <div id="chat-header-left">
+          <h2>TCP Chat</h2>
+          <span id="my-name"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span id="conn-status">Connected</span>
+          <span id="online-count">1 online</span>
+        </div>
+      </div>
+      <div id="messages"></div>
+      <div id="input-area">
+        <input id="msg-input" type="text" placeholder="Type a message..." maxlength="1000" />
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const joinScreen  = document.getElementById('join-screen');
+    const chatScreen  = document.getElementById('chat-screen');
+    const nameInput   = document.getElementById('name-input');
+    const joinBtn     = document.getElementById('join-btn');
+    const joinError   = document.getElementById('join-error');
+    const messages    = document.getElementById('messages');
+    const msgInput    = document.getElementById('msg-input');
+    const sendBtn     = document.getElementById('send-btn');
+    const onlineCount = document.getElementById('online-count');
+    const connStatus  = document.getElementById('conn-status');
+    const myNameEl    = document.getElementById('my-name');
+
+    let ws, myName, reconnectTimer;
+
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function escHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function scrollBottom() {
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function appendMessage({ name, text, ts, self }) {
+      const div = document.createElement('div');
+      div.className = `msg ${self ? 'self' : 'other'}`;
+      div.innerHTML = `
+        <div class="msg-meta">
+          ${!self ? `<span class="msg-name">${escHtml(name)}</span>` : ''}
+          <span class="msg-time">${formatTime(ts)}</span>
+        </div>
+        <div class="msg-bubble">${escHtml(text)}</div>
+      `;
+      messages.appendChild(div);
+      scrollBottom();
+    }
+
+    function appendSystem(text, ts) {
+      const div = document.createElement('div');
+      div.className = 'msg system';
+      div.innerHTML = `<div class="msg-bubble">${escHtml(text)}${ts ? ` · ${formatTime(ts)}` : ''}</div>`;
+      messages.appendChild(div);
+      scrollBottom();
+    }
+
+    function setConnected(connected) {
+      connStatus.textContent = connected ? 'Connected' : 'Reconnecting...';
+      connStatus.className = connected ? '' : 'disconnected';
+      msgInput.disabled = !connected;
+      sendBtn.disabled = !connected;
+    }
+
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}`);
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'join', name: myName }));
+      };
+
+      ws.onmessage = (e) => {
+        const data = JSON.parse(e.data);
+
+        if (data.type === 'joined') {
+          myName = data.name;
+          myNameEl.textContent = `(${myName})`;
+          onlineCount.textContent = `${data.count} online`;
+          joinScreen.style.display = 'none';
+          chatScreen.style.display = 'flex';
+          setConnected(true);
+          msgInput.focus();
+        } else if (data.type === 'message') {
+          appendMessage(data);
+        } else if (data.type === 'system') {
+          appendSystem(data.text, data.ts);
+        } else if (data.type === 'online') {
+          onlineCount.textContent = `${data.count} online`;
+        } else if (data.type === 'error') {
+          if (!myName) {
+            joinError.textContent = data.text;
+          } else {
+            appendSystem(data.text);
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        if (myName) {
+          setConnected(false);
+          appendSystem('Disconnected. Reconnecting...');
+          reconnectTimer = setTimeout(connect, 3000);
+        }
+      };
+    }
+
+    function sendMessage() {
+      const text = msgInput.value.trim();
+      if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({ type: 'message', text }));
+      msgInput.value = '';
+    }
+
+    joinBtn.addEventListener('click', () => {
+      const name = nameInput.value.trim();
+      if (!name) return;
+      joinError.textContent = '';
+      myName = name;
+      connect();
+    });
+
+    nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') joinBtn.click(); });
+    sendBtn.addEventListener('click', sendMessage);
+    msgInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
+  </script>
+</body>
+</html>
